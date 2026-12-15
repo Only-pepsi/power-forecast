@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}回测结果{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>回测结果</h1>
+  <p class="page-desc">9 个滚动窗口 × 4 个模型 · 主指标 WAPE · 数据源 power_clean</p>
+</div>
+
+{% if not data %}
+<div class="alert alert-info" role="status">回测结果尚未生成，请先运行 scripts/backtest.py。</div>
+{% else %}
+<section class="stat-grid">
+  <div class="stat-card">
+    <span class="stat-label">窗口数</span>
+    <span class="stat-value">{{ data.protocol.windows|length }}<span class="stat-unit">个</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">主指标区间</span>
+    <span class="stat-value stat-value--date">{{ data.protocol.main_start }} ~ {{ data.protocol.main_end }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">主指标</span>
+    <span class="stat-value stat-value--text">WAPE</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">SARIMAX 抽样</span>
+    <span class="stat-value">{{ data.protocol.sample_size }}<span class="stat-unit">家</span></span>
+  </div>
+</section>
+
+<div class="table-block">
+  <h2>统一 100 家抽样</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>模型</th>
+          <th class="num">企业数</th>
+          <th class="num">点数</th>
+          <th class="num">WAPE %</th>
+          <th class="num">sMAPE %</th>
+          <th class="num">MAE</th>
+          <th class="num">RMSE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for model, item in data.common_sample.items() %}
+        <tr>
+          <td>{{ names[model] }}</td>
+          <td class="num">{{ item.n_users }}</td>
+          <td class="num">{{ item.n_points }}</td>
+          <td class="num">{{ "%.4f"|format(item.wape) }}</td>
+          <td class="num">{{ "%.4f"|format(item.smape) }}</td>
+          <td class="num">{{ "%.2f"|format(item.mae) }}</td>
+          <td class="num">{{ "%.2f"|format(item.rmse) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">主指标 WAPE = Σ|y − ŷ| / Σ|y|；配合 sMAPE、MAE、RMSE 辅助。</p>
+</div>
+
+<div class="table-block">
+  <h2>全量（1,454 家）</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>模型</th>
+          <th class="num">企业数</th>
+          <th class="num">点数</th>
+          <th class="num">WAPE %</th>
+          <th class="num">sMAPE %</th>
+          <th class="num">MAE</th>
+          <th class="num">RMSE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for model, item in data.full_sample.items() %}
+        <tr>
+          <td>{{ names[model] }}</td>
+          <td class="num">{{ item.n_users }}</td>
+          <td class="num">{{ item.n_points }}</td>
+          <td class="num">{{ "%.4f"|format(item.wape) }}</td>
+          <td class="num">{{ "%.4f"|format(item.smape) }}</td>
+          <td class="num">{{ "%.2f"|format(item.mae) }}</td>
+          <td class="num">{{ "%.2f"|format(item.rmse) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">SARIMAX 仅覆盖固定 100 家抽样企业，未参与全量对比；MAE / RMSE 单位为 kWh。</p>
+</div>
+
+<div class="table-block">
+  <h2>2016-08-31 补充（h=1）</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>模型</th>
+          <th class="num">点数</th>
+          <th class="num">WAPE %</th>
+          <th class="num">sMAPE %</th>
+          <th class="num">MAE</th>
+          <th class="num">RMSE</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for model, item in data.supplement.items() %}
+        <tr>
+          <td>{{ names[model] }}</td>
+          <td class="num">{{ item.n_points }}</td>
+          <td class="num">{{ "%.4f"|format(item.wape) }}</td>
+          <td class="num">{{ "%.4f"|format(item.smape) }}</td>
+          <td class="num">{{ "%.2f"|format(item.mae) }}</td>
+          <td class="num">{{ "%.2f"|format(item.rmse) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">仅 08-31 单日 h=1 预测，作为补充项，不计入主指标区间。</p>
+</div>
+
+<figure class="figure">
+  <img src="{{ url_for('pages.figure', name='backtest_metrics.png') }}" alt="模型 WAPE 对比">
+  <figcaption>4 个模型的 WAPE 对比（统一 100 家抽样）</figcaption>
+</figure>
+
+<figure class="figure">
+  <img src="{{ url_for('pages.figure', name='backtest_horizon.png') }}" alt="分步误差曲线">
+  <figcaption>h=1…7 分步误差曲线</figcaption>
+</figure>
+
+<figure class="figure">
+  <img src="{{ url_for('pages.figure', name='segment_wape.png') }}" alt="分档 WAPE">
+  <figcaption>按企业用电量分档的 WAPE</figcaption>
+</figure>
+{% endif %}
+{% endblock %}

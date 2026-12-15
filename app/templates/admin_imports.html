@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}导入批次{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>导入批次</h1>
+  <p class="page-desc">全部企业的 CSV/Excel 导入批次 · 筛选、状态与错误明细</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">批次列表</h2>
+    <form id="filter-form" class="panel-tools">
+      <div class="field">
+        <label for="filter-user-id">user_id</label>
+        <input id="filter-user-id" type="number" min="1" step="1" placeholder="可选">
+      </div>
+      <div class="field">
+        <label for="filter-status">状态</label>
+        <select id="filter-status">
+          <option value="">全部</option>
+          <option value="preview">待提交</option>
+          <option value="committed">已提交</option>
+          <option value="cancelled">已取消</option>
+          <option value="failed">失败</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">筛选</button>
+    </form>
+  </div>
+
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="num">批次</th>
+            <th class="num">user_id</th>
+            <th>企业名称</th>
+            <th>文件</th>
+            <th>类型</th>
+            <th>状态</th>
+            <th class="num">总行</th>
+            <th class="num">有效</th>
+            <th class="num">错误</th>
+            <th>操作人</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="batch-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <p id="batch-empty" class="hint" hidden>没有匹配的批次</p>
+  <div class="panel-foot pager">
+    <span class="hint" id="page-info">—</span>
+    <button class="btn btn-ghost btn-sm" type="button" id="prev-page">上一页</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="next-page">下一页</button>
+  </div>
+</section>
+
+<section id="detail-panel" class="panel" hidden>
+  <div class="panel-head">
+    <h2 class="panel-title">批次详情</h2>
+    <span class="hint" id="detail-summary">—</span>
+  </div>
+  <h3 class="panel-title">有效行预览</h3>
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th class="num">行号</th><th>日期</th><th class="num">电量 kWh</th><th>动作</th><th class="num">原值</th></tr>
+        </thead>
+        <tbody id="detail-preview"></tbody>
+      </table>
+    </div>
+  </div>
+  <h3 class="panel-title">错误明细</h3>
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th class="num">行号</th><th>错误</th><th>原文</th></tr>
+        </thead>
+        <tbody id="detail-errors"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="hint" id="detail-truncated" hidden>错误较多，仅展示前 200 条。</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+let currentPage = 1;
+let totalPages = 1;
+const PAGE_SIZE = 20;
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function showError(message) {
+  const el = document.getElementById('error');
+  el.textContent = message;
+  el.hidden = false;
+}
+
+function statusBadge(status) {
+  const labels = {
+    preview: '待提交', committed: '已提交', cancelled: '已取消', failed: '失败'
+  };
+  const cls = status === 'committed' ? 'badge badge-ok'
+    : (status === 'preview' ? 'badge badge-warn' : 'badge badge-muted');
+  return '<span class="' + cls + '">' + (labels[status] || status) + '</span>';
+}
+
+function rowHtml(item) {
+  return '<tr>'
+    + '<td class="num">' + item.batch_id + '</td>'
+    + '<td class="num">' + item.user_id + '</td>'
+    + '<td>' + escapeHtml(item.enterprise_name || '—') + '</td>'
+    + '<td>' + escapeHtml(item.filename) + '</td>'
+    + '<td>' + escapeHtml(item.file_type) + '</td>'
+    + '<td>' + statusBadge(item.status) + '</td>'
+    + '<td class="num">' + item.total_rows + '</td>'
+    + '<td class="num">' + item.valid_rows + '</td>'
+    + '<td class="num">' + item.error_rows + '</td>'
+    + '<td>' + escapeHtml(item.operator_username || '—') + '</td>'
+    + '<td>' + escapeHtml(item.created_at || '—') + '</td>'
+    + '<td><button class="btn btn-ghost btn-sm" type="button" data-id="'
+    + item.batch_id + '">详情</button></td>'
+    + '</tr>';
+}
+
+async function loadBatches(page) {
+  const userId = document.getElementById('filter-user-id').value.trim();
+  const status = document.getElementById('filter-status').value;
+  let url = '/api/admin/imports?page=' + page + '&page_size=' + PAGE_SIZE;
+  if (userId) { url += '&user_id=' + encodeURIComponent(userId); }
+  if (status) { url += '&status=' + encodeURIComponent(status); }
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '批次加载失败');
+    }
+    currentPage = data.page || 1;
+    totalPages = Math.max(1, data.pages || 1);
+    document.getElementById('batch-body').innerHTML =
+      (data.items || []).map(rowHtml).join('');
+    document.getElementById('batch-empty').hidden = (data.items || []).length > 0;
+    document.getElementById('page-info').textContent =
+      '第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + data.total + ' 个批次';
+    document.getElementById('prev-page').disabled = currentPage <= 1;
+    document.getElementById('next-page').disabled = currentPage >= totalPages;
+    document.querySelectorAll('#batch-body button[data-id]').forEach(button => {
+      button.addEventListener('click', () => showDetail(button.dataset.id));
+    });
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function showDetail(batchId) {
+  try {
+    const response = await fetch('/api/admin/imports/' + batchId);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '批次详情加载失败');
+    }
+    document.getElementById('detail-panel').hidden = false;
+    document.getElementById('detail-summary').textContent =
+      '批次 #' + data.batch.batch_id + ' · user_id ' + data.batch.user_id
+      + ' · ' + data.batch.filename + ' · 总行 ' + data.batch.total_rows
+      + ' · 有效 ' + data.batch.valid_rows + ' · 错误 ' + data.batch.error_rows;
+    document.getElementById('detail-preview').innerHTML =
+      (data.preview || []).map(row =>
+        '<tr>'
+        + '<td class="num">' + row.row_no + '</td>'
+        + '<td>' + escapeHtml(row.record_date) + '</td>'
+        + '<td class="num">' + Number(row.power_kwh).toLocaleString('zh-CN') + '</td>'
+        + '<td>' + (row.action === 'update' ? '更新' : '新增') + '</td>'
+        + '<td class="num">' + (row.old_kwh == null ? '—' : Number(row.old_kwh).toLocaleString('zh-CN')) + '</td>'
+        + '</tr>'
+      ).join('');
+    document.getElementById('detail-errors').innerHTML =
+      (data.errors || []).map(row =>
+        '<tr>'
+        + '<td class="num">' + row.row_no + '</td>'
+        + '<td>' + escapeHtml(row.error_message) + '（' + escapeHtml(row.error_code) + '）</td>'
+        + '<td>' + escapeHtml(row.raw_line) + '</td>'
+        + '</tr>'
+      ).join('');
+    document.getElementById('detail-truncated').hidden = !data.error_truncated;
+    document.getElementById('detail-panel').scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('filter-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadBatches(1);
+});
+document.getElementById('prev-page').addEventListener('click', () => {
+  if (currentPage > 1) { loadBatches(currentPage - 1); }
+});
+document.getElementById('next-page').addEventListener('click', () => {
+  if (currentPage < totalPages) { loadBatches(currentPage + 1); }
+});
+
+loadBatches(1);
+</script>
+{% endblock %}

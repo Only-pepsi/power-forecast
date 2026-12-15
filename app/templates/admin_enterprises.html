@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}企业档案管理{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>企业档案管理</h1>
+  <p class="page-desc">全部 power_clean 企业 · 档案完整度与账号绑定 · 管理员可编辑任意企业</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">企业列表</h2>
+    <form id="search-form" class="panel-tools">
+      <div class="field">
+        <label for="keyword">搜索</label>
+        <input id="keyword" type="text" placeholder="user_id / 企业名称 / 信用代码 / 联系人">
+      </div>
+      <button class="btn btn-primary" type="submit">搜索</button>
+    </form>
+  </div>
+
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="num">user_id</th>
+            <th>企业名称</th>
+            <th>信用代码</th>
+            <th>联系人</th>
+            <th>手机</th>
+            <th>行业</th>
+            <th>完整度</th>
+            <th>账号</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="enterprise-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="empty" class="state" hidden>没有匹配的企业</div>
+  <div class="panel-foot pager">
+    <span class="hint" id="page-info">—</span>
+    <button class="btn btn-ghost btn-sm" id="prev-page" type="button">上一页</button>
+    <button class="btn btn-ghost btn-sm" id="next-page" type="button">下一页</button>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const PAGE_SIZE = 20;
+let currentPage = 1;
+let totalPages = 1;
+
+const FIELD_LABELS = {
+  enterprise_name: '企业名称',
+  credit_code: '统一社会信用代码',
+  contact_name: '联系人',
+  contact_phone: '手机号',
+  industry: '行业类型',
+  shift_system: '班制',
+  production_status: '生产状态'
+};
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function showError(message) {
+  const errorEl = document.getElementById('error');
+  errorEl.textContent = message;
+  errorEl.hidden = false;
+}
+
+function renderRows(items) {
+  const tbody = document.getElementById('enterprise-body');
+  tbody.innerHTML = items.map(item => {
+    const completeness = item.completeness || { filled: 0, required: 7, missing: [] };
+    const missing = (completeness.missing || [])
+      .map(field => FIELD_LABELS[field] || field)
+      .join('、') || '无';
+    const badgeClass = completeness.complete ? 'badge badge-ok' : 'badge badge-warn';
+    const account = item.username
+      ? escapeHtml(item.username) + '（' + (item.account_status === 'disabled' ? '已禁用' : '正常') + '）'
+      : '未绑定';
+
+    return '<tr>'
+      + '<td class="num">' + item.user_id + '</td>'
+      + '<td>' + escapeHtml(item.enterprise_name || '—') + '</td>'
+      + '<td>' + escapeHtml(item.credit_code || '—') + '</td>'
+      + '<td>' + escapeHtml(item.contact_name || '—') + '</td>'
+      + '<td>' + escapeHtml(item.contact_phone || '—') + '</td>'
+      + '<td>' + escapeHtml(item.industry || '—') + '</td>'
+      + '<td><span class="' + badgeClass + '" title="缺失：' + escapeHtml(missing) + '">'
+      + completeness.filled + '/' + completeness.required + '</span></td>'
+      + '<td>' + account + '</td>'
+      + '<td><a href="/admin/enterprises/' + item.user_id + '">编辑</a></td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function loadEnterprises(page) {
+  const errorEl = document.getElementById('error');
+  errorEl.hidden = true;
+  document.getElementById('empty').hidden = true;
+  const keyword = document.getElementById('keyword').value.trim();
+  const url = '/api/admin/enterprises?keyword=' + encodeURIComponent(keyword)
+    + '&page=' + page + '&page_size=' + PAGE_SIZE;
+
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '企业列表加载失败');
+    }
+    currentPage = data.page || 1;
+    totalPages = Math.max(1, data.pages || 1);
+    renderRows(data.items || []);
+    document.getElementById('empty').hidden = (data.items || []).length > 0;
+    document.getElementById('page-info').textContent =
+      '第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + data.total + ' 家';
+    document.getElementById('prev-page').disabled = currentPage <= 1;
+    document.getElementById('next-page').disabled = currentPage >= totalPages;
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('search-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadEnterprises(1);
+});
+document.getElementById('prev-page').addEventListener('click', () => {
+  if (currentPage > 1) {
+    loadEnterprises(currentPage - 1);
+  }
+});
+document.getElementById('next-page').addEventListener('click', () => {
+  if (currentPage < totalPages) {
+    loadEnterprises(currentPage + 1);
+  }
+});
+
+loadEnterprises(1);
+</script>
+{% endblock %}

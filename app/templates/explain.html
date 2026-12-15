@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}预测归因{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>预测归因</h1>
+  <p class="page-desc">SHAP TreeExplainer · 仅时间、滞后与滚动特征</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="stat-grid">
+  <div class="stat-card">
+    <span class="stat-label">模型</span>
+    <span class="stat-value stat-value--text" id="model-name">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">预测日</span>
+    <span class="stat-value stat-value--text" id="target-date">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">预测值</span>
+    <span class="stat-value" id="prediction">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">基准值（企业基线已并入）</span>
+    <span class="stat-value" id="base-value">—</span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">特征贡献（SHAP）</h2>
+    <form class="panel-tools" id="explain-form">
+      <div class="field">
+        <label for="user-id">企业 user_id</label>
+        <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
+      </div>
+      <div class="field">
+        <label for="base-date">基准日期（留空为最新）</label>
+        <input id="base-date" type="date">
+      </div>
+      <button class="btn btn-primary" type="submit">解释</button>
+    </form>
+  </div>
+  <div id="chart" class="chart chart--short"></div>
+  <p class="panel-foot">仅展示时间 / 滞后 / 滚动特征；user_id 作为企业基线已并入基准值，不单列。正值推高预测，负值压低预测。</p>
+</section>
+
+<div class="table-block">
+  <h2>特征明细</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>特征</th>
+          <th class="num">取值</th>
+          <th class="num">SHAP 贡献</th>
+        </tr>
+      </thead>
+      <tbody id="feature-rows">
+        <tr><td colspan="3" class="table-empty">加载中</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">SHAP 贡献单位为 kWh，正负表示对本次预测的推高或压低幅度。</p>
+</div>
+
+<figure class="figure">
+  <img id="shap-figure"
+       src="{{ url_for('pages.figure', name='shap_user1_2016-08-31.png') }}"
+       alt="SHAP 瀑布图"
+       onerror="this.hidden=true;document.getElementById('shap-fallback').hidden=false;">
+  <div id="shap-fallback" class="state" hidden>示例图片缺失：docs/figures/shap_user1_2016-08-31.png</div>
+  <figcaption>示例瀑布图：user_id=1，base_date=2016-08-31</figcaption>
+</figure>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+<script>
+const view = Ledger.view('chart', '计算贡献中');
+
+async function loadExplain() {
+  const userId = Ledger.byId('user-id').value.trim();
+  const baseDate = Ledger.byId('base-date').value;
+  const rowsEl = Ledger.byId('feature-rows');
+  Ledger.clearError();
+  view.loading();
+
+  let url = '/api/explain?user_id=' + encodeURIComponent(userId);
+  if (baseDate) {
+    url += '&base_date=' + encodeURIComponent(baseDate);
+  }
+
+  try {
+    const data = await Ledger.getJson(url);
+
+    Ledger.byId('model-name').textContent =
+      data.model === 'lightgbm' ? 'LightGBM' : data.model;
+    Ledger.byId('target-date').textContent = data.target_date;
+    Ledger.byId('prediction').textContent =
+      Number(data.prediction_kwh).toFixed(2) + ' kWh';
+    Ledger.byId('base-value').textContent = data.base_value.toFixed(2) + ' kWh';
+
+    const items = data.top_features.slice().reverse();
+    view.render({
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(33, 29, 24, 0.05)' } },
+        backgroundColor: Ledger.C.tip,
+        borderWidth: 0,
+        padding: [8, 12],
+        textStyle: { color: Ledger.C.paper, fontSize: 12 }
+      },
+      grid: { left: 8, right: 24, top: 16, bottom: 4, containLabel: true },
+      xAxis: {
+        type: 'value',
+        name: 'SHAP (kWh)',
+        nameTextStyle: { color: Ledger.C.axis, fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        axisLabel: { color: Ledger.C.axis, fontSize: 11 },
+        splitLine: { lineStyle: { color: Ledger.C.grid } }
+      },
+      yAxis: {
+        type: 'category',
+        data: items.map(item => item.feature),
+        axisLine: { lineStyle: { color: Ledger.C.rule } },
+        axisTick: { show: false },
+        axisLabel: { color: Ledger.C.ink, fontSize: 12 }
+      },
+      series: [{
+        name: 'SHAP 贡献',
+        type: 'bar',
+        barMaxWidth: 18,
+        data: items.map(item => ({
+          value: item.shap,
+          itemStyle: {
+            color: item.shap >= 0 ? Ledger.C.rust : Ledger.C.steel,
+            borderRadius: 2
+          }
+        }))
+      }]
+    });
+
+    rowsEl.innerHTML = data.top_features.map(item =>
+      '<tr><td>' + item.feature + '</td>' +
+      '<td class="num">' + item.value + '</td>' +
+      '<td class="num ' + (item.shap >= 0 ? 'num-pos' : 'num-neg') + '">' +
+      item.shap.toFixed(2) + '</td></tr>'
+    ).join('');
+  } catch (err) {
+    view.fail();
+    rowsEl.innerHTML = Ledger.blank(3, '暂无归因结果');
+    Ledger.error(err.message);
+  }
+}
+
+Ledger.byId('explain-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadExplain();
+});
+loadExplain();
+</script>
+{% endblock %}

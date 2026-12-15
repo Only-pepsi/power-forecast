@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}统计汇总{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>统计汇总</h1>
+  <p class="page-desc">单企业区间统计 · 数据源 power_clean</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="stat-grid" id="metric-cards">
+  <div class="stat-card">
+    <span class="stat-label">区间总电量</span>
+    <span class="stat-value"><span id="total-kwh">—</span><span class="stat-unit">kWh</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">日均用电量</span>
+    <span class="stat-value"><span id="avg-kwh">—</span><span class="stat-unit">kWh</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">标准差</span>
+    <span class="stat-value"><span id="std-kwh">—</span><span class="stat-unit">kWh</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">区间天数</span>
+    <span class="stat-value"><span id="range-days">—</span><span class="stat-unit">天</span></span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">日用电量（峰值 / 谷值高亮）</h2>
+    <form class="panel-tools" id="stats-form">
+      <div class="field">
+        <label for="user-id">企业 user_id</label>
+        <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
+      </div>
+      <div class="field">
+        <label for="start-date">开始日期</label>
+        <input id="start-date" type="date">
+      </div>
+      <div class="field">
+        <label for="end-date">结束日期</label>
+        <input id="end-date" type="date">
+      </div>
+      <button class="btn btn-primary" type="submit">查询</button>
+    </form>
+  </div>
+  <div id="chart" class="chart"></div>
+  <div id="empty" class="state" hidden>该区间没有可用的用电数据，请调整日期范围</div>
+  <p class="panel-foot" id="range-foot">留空时默认最近 30 天，以该企业最新日期为基准。</p>
+  <p class="panel-foot" id="peak-foot" hidden></p>
+</section>
+
+<section class="table-block">
+  <h2>环比对比</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>对比口径</th>
+          <th>当前区间</th>
+          <th class="num">当前电量（kWh）</th>
+          <th>上一区间</th>
+          <th class="num">上一电量（kWh）</th>
+          <th class="num">变化量（kWh）</th>
+          <th class="num">环比</th>
+        </tr>
+      </thead>
+      <tbody id="change-rows">
+        <tr><td colspan="7" class="table-empty">加载中</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">等长区间环比：本区间与紧邻的等长上一区间对比；近 7 天 / 近 30 天均以结束日期为基准向前取值。</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+<script>
+const view = Ledger.view('chart', '读表中');
+const emptyEl = Ledger.byId('empty');
+const changeRowsEl = Ledger.byId('change-rows');
+const peakFootEl = Ledger.byId('peak-foot');
+
+const numberFormat = Ledger.fmt;
+
+function renderCards(data) {
+  document.getElementById('total-kwh').textContent =
+    data.range.n_points ? numberFormat(data.metrics.total_kwh) : '—';
+  document.getElementById('avg-kwh').textContent =
+    data.range.n_points ? Number(data.metrics.avg_kwh).toFixed(2) : '—';
+  document.getElementById('std-kwh').textContent =
+    data.range.n_points ? Number(data.metrics.std_kwh).toFixed(2) : '—';
+  document.getElementById('range-days').textContent = data.range.days;
+}
+
+function renderChangeRows(data) {
+  changeRowsEl.innerHTML = data.changes.map(item => {
+    const pct = item.change_pct === null ? '—' : item.change_pct.toFixed(2) + '%';
+    const tone = item.change_kwh > 0 ? 'num-pos' : (item.change_kwh < 0 ? 'num-neg' : '');
+    return '<tr>' +
+      '<td>' + item.label + '</td>' +
+      '<td>' + item.current.start + ' ~ ' + item.current.end + '</td>' +
+      '<td class="num">' + numberFormat(item.current.total_kwh) + '</td>' +
+      '<td>' + item.prev.start + ' ~ ' + item.prev.end + '</td>' +
+      '<td class="num">' + numberFormat(item.prev.total_kwh) + '</td>' +
+      '<td class="num ' + tone + '">' + numberFormat(item.change_kwh) + '</td>' +
+      '<td class="num ' + tone + '">' + pct + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+function renderChart(data) {
+  const peakDate = data.peak ? data.peak.date : null;
+  const troughDate = data.trough ? data.trough.date : null;
+
+  view.render(Ledger.option({
+    categories: data.series.map(item => item.date),
+    boundaryGap: true,
+    series: [{
+      name: '日用电量',
+      type: 'bar',
+      barMaxWidth: 22,
+      color: Ledger.C.sand,
+      data: data.series.map(item => ({
+        value: item.kwh,
+        itemStyle: {
+          color: item.date === peakDate ? Ledger.C.rust
+            : (item.date === troughDate ? Ledger.C.green : Ledger.C.sand),
+          borderRadius: [2, 2, 0, 0]
+        }
+      }))
+    }]
+  }));
+}
+
+async function loadStats() {
+  const userId = Ledger.byId('user-id').value.trim();
+  const startDate = Ledger.byId('start-date').value;
+  const endDate = Ledger.byId('end-date').value;
+  Ledger.clearError();
+  emptyEl.hidden = true;
+  peakFootEl.hidden = true;
+  view.loading();
+
+  let url = '/api/stats?user_id=' + encodeURIComponent(userId);
+  if (startDate) {
+    url += '&start=' + encodeURIComponent(startDate);
+  }
+  if (endDate) {
+    url += '&end=' + encodeURIComponent(endDate);
+  }
+
+  try {
+    const data = await Ledger.getJson(url);
+    renderCards(data);
+    renderChangeRows(data);
+
+    Ledger.byId('range-foot').textContent =
+      '统计区间 ' + data.range.start + ' ~ ' + data.range.end +
+      ' · 共 ' + data.range.days + ' 天，实际数据点 ' + data.range.n_points + ' 个 · 单位 kWh';
+
+    if (data.range.n_points === 0) {
+      view.empty(emptyEl);
+      return;
+    }
+
+    renderChart(data);
+    peakFootEl.textContent =
+      '峰值 ' + data.peak.date + ' · ' + numberFormat(data.peak.kwh) + ' kWh　' +
+      '谷值 ' + data.trough.date + ' · ' + numberFormat(data.trough.kwh) + ' kWh';
+    peakFootEl.hidden = false;
+  } catch (err) {
+    view.fail();
+    changeRowsEl.innerHTML = Ledger.blank(7, '暂无统计数据');
+    Ledger.error(err.message);
+  }
+}
+
+Ledger.byId('stats-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadStats();
+});
+loadStats();
+</script>
+{% endblock %}

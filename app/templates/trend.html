@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}负荷趋势{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>负荷趋势</h1>
+  <p class="page-desc">单企业日 / 月粒度用电量曲线 · 单位 kWh</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">用电量曲线</h2>
+    <span class="hint">企业 · <span id="user-alias">user_id 1</span></span>
+    <form class="panel-tools" id="trend-form">
+      <div class="field">
+        <label for="user-id">企业 user_id</label>
+        <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
+      </div>
+      <div class="field">
+        <label for="granularity">粒度</label>
+        <select id="granularity">
+          <option value="day">日</option>
+          <option value="month">月</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">查询</button>
+    </form>
+  </div>
+
+  <div id="chart" class="chart"></div>
+  <div id="empty" class="state" hidden>该企业在该粒度下没有可展示的数据</div>
+  <p class="panel-foot" id="chart-summary" hidden></p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+<script>
+const view = Ledger.view('chart', '读表中');
+const emptyEl = Ledger.byId('empty');
+const summaryEl = Ledger.byId('chart-summary');
+
+async function loadTrend() {
+  const userId = Ledger.byId('user-id').value.trim();
+  const granularity = Ledger.byId('granularity').value;
+  Ledger.clearError();
+  emptyEl.hidden = true;
+  summaryEl.hidden = true;
+  view.loading();
+
+  const url = '/api/trend?user_id=' + encodeURIComponent(userId) +
+    '&granularity=' + encodeURIComponent(granularity);
+  try {
+    const data = await Ledger.getJson(url);
+    if (!data.data || data.data.length === 0) {
+      view.empty(emptyEl);
+      return;
+    }
+
+    view.render(Ledger.option({
+      categories: data.data.map(item => item.period),
+      series: [{
+        name: '用电量', type: 'line', showSymbol: false, smooth: false,
+        color: Ledger.C.steel,
+        lineStyle: { width: 1.6 },
+        data: data.data.map(item => item.kwh)
+      }]
+    }));
+
+    const first = data.data[0].period;
+    const last = data.data[data.data.length - 1].period;
+    summaryEl.textContent = '共 ' + data.data.length + ' 个数据点 · ' +
+      first + ' ~ ' + last + ' · 单位 kWh';
+    summaryEl.hidden = false;
+  } catch (err) {
+    view.fail();
+    Ledger.error(err.message);
+  }
+}
+
+const refreshAlias = Ledger.alias('user-id', 'user-alias');
+Ledger.byId('trend-form').addEventListener('submit', event => {
+  event.preventDefault();
+  refreshAlias();
+  loadTrend();
+});
+loadTrend();
+refreshAlias();
+</script>
+{% endblock %}

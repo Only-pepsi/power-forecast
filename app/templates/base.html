@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}企业用电分析{% endblock %} · 企业用电负荷时序预测分析系统</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/dashboard">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">
+          <span class="brand-name">企业用电负荷时序预测分析系统</span>
+          <span class="brand-sub">DAILY METER READING LEDGER</span>
+        </span>
+      </a>
+      {% if session.get('user_id') %}
+      <nav class="nav">
+        <a href="/dashboard" class="{{ 'active' if request.path == '/dashboard' else '' }}">概览</a>
+        <a href="/trend" class="{{ 'active' if request.path == '/trend' else '' }}">趋势</a>
+        <a href="/forecast" class="{{ 'active' if request.path == '/forecast' else '' }}">预测</a>
+        <a href="/backtest" class="{{ 'active' if request.path == '/backtest' else '' }}">回测</a>
+        <a href="/explain" class="{{ 'active' if request.path == '/explain' else '' }}">归因</a>
+        <a href="/stats" class="{{ 'active' if request.path == '/stats' else '' }}">统计</a>
+        <a href="/advice" class="{{ 'active' if request.path == '/advice' else '' }}">建议</a>
+        {% if is_enterprise %}
+        <a href="/profile" class="{{ 'active' if request.path == '/profile' else '' }}">档案</a>
+        <a href="/data" class="{{ 'active' if request.path == '/data' else '' }}">数据</a>
+        {% elif is_admin %}
+        <a href="/data" class="{{ 'active' if request.path == '/data' else '' }}">数据</a>
+        <a href="/admin/enterprises" class="{{ 'active' if request.path == '/admin/enterprises' else '' }}">企业档案</a>
+        <a href="/admin/users" class="{{ 'active' if request.path == '/admin/users' else '' }}">用户</a>
+        <a href="/admin/imports" class="{{ 'active' if request.path == '/admin/imports' else '' }}">导入</a>
+        <a href="/admin/audit" class="{{ 'active' if request.path == '/admin/audit' else '' }}">审计</a>
+        {% endif %}
+      </nav>
+      <div class="user-area">
+        <span class="user-role">{{ '管理员' if is_admin else ('企业' if is_enterprise else '用户') }}</span>
+        <span class="user-name">{{ session.get('username') }}</span>
+        <a class="btn btn-ghost btn-sm" href="/logout">退出</a>
+      </div>
+      {% endif %}
+    </div>
+    {% if session.get('user_id') %}
+    <div class="strip">
+      <span>抄表台账 · 日粒度</span>
+      <span>{{ config['ANALYSIS_START_DATE'] }} — {{ config['ANALYSIS_END_DATE'] }}</span>
+      <span class="strip-end">单位 kWh · 源表 power_clean</span>
+    </div>
+    {% endif %}
+  </header>
+  <main class="page {% block page_class %}{% endblock %}">
+    {% block content %}{% endblock %}
+  </main>
+  {% if session.get('user_id') %}
+  <footer class="colophon">企业用电负荷时序预测分析系统 · 抄表记录与预测台账</footer>
+  {% endif %}
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

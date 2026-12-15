@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}审计日志{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>审计日志</h1>
+  <p class="page-desc">power_clean 变更记录 · 按企业、动作、来源与操作日期筛选 · 只读</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">变更记录</h2>
+    <form id="filter-form" class="panel-tools">
+      <div class="field">
+        <label for="user-id">user_id</label>
+        <input id="user-id" type="number" min="1" step="1" placeholder="全部企业">
+      </div>
+      <div class="field">
+        <label for="action">动作</label>
+        <select id="action">
+          <option value="">全部</option>
+          <option value="insert">新增</option>
+          <option value="update">更新</option>
+          <option value="delete">删除</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="source">来源</label>
+        <select id="source">
+          <option value="">全部</option>
+          <option value="manual">手工</option>
+          <option value="import">导入</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="start">操作日期起</label>
+        <input id="start" type="date">
+      </div>
+      <div class="field">
+        <label for="end">操作日期止</label>
+        <input id="end" type="date">
+      </div>
+      <button class="btn btn-primary" type="submit">筛选</button>
+      <button class="btn btn-ghost" type="button" id="reset-filter">重置</button>
+    </form>
+  </div>
+
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="num">ID</th>
+            <th>操作时间</th>
+            <th>企业</th>
+            <th>记录日期</th>
+            <th>动作</th>
+            <th class="num">原值 → 新值</th>
+            <th>来源</th>
+            <th class="num">批次</th>
+            <th>操作人</th>
+            <th>备注</th>
+          </tr>
+        </thead>
+        <tbody id="audit-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="empty" class="state" hidden>没有匹配的变更记录</div>
+  <div class="panel-foot pager">
+    <span class="hint" id="page-info">—</span>
+    <button class="btn btn-ghost btn-sm" id="prev-page" type="button">上一页</button>
+    <button class="btn btn-ghost btn-sm" id="next-page" type="button">下一页</button>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const PAGE_SIZE = 20;
+let currentPage = 1;
+let totalPages = 1;
+
+const ACTION_LABELS = { insert: '新增', update: '更新', delete: '删除' };
+const ACTION_CLASSES = { insert: 'badge badge-ok', update: 'badge badge-warn', delete: 'badge badge-danger' };
+const SOURCE_LABELS = { manual: '手工', import: '导入' };
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function showError(message) {
+  const errorEl = document.getElementById('error');
+  errorEl.textContent = message;
+  errorEl.hidden = false;
+}
+
+function kwhText(value) {
+  return value == null ? '—' : String(value);
+}
+
+function renderRows(items) {
+  const tbody = document.getElementById('audit-body');
+  tbody.innerHTML = items.map(item => {
+    const enterprise = '<span class="num">user_id ' + item.user_id + '</span>'
+      + (item.enterprise_name
+        ? '<br><span class="hint">' + escapeHtml(item.enterprise_name) + '</span>'
+        : '');
+    const actionClass = ACTION_CLASSES[item.action] || 'badge badge-muted';
+    const operator = item.operator_username
+      ? escapeHtml(item.operator_username) + ' <span class="hint">#' + item.operator_id + '</span>'
+      : (item.operator_id ? '#' + item.operator_id : '—');
+
+    return '<tr>'
+      + '<td class="num">' + item.id + '</td>'
+      + '<td>' + escapeHtml(item.operated_at || '—') + '</td>'
+      + '<td>' + enterprise + '</td>'
+      + '<td>' + escapeHtml(item.record_date || '—') + '</td>'
+      + '<td><span class="' + actionClass + '">'
+        + (ACTION_LABELS[item.action] || escapeHtml(item.action)) + '</span></td>'
+      + '<td class="num">' + kwhText(item.old_kwh) + ' → ' + kwhText(item.new_kwh) + '</td>'
+      + '<td><span class="badge badge-muted">'
+        + (SOURCE_LABELS[item.source] || escapeHtml(item.source)) + '</span></td>'
+      + '<td class="num">' + (item.batch_id ? '#' + item.batch_id : '—') + '</td>'
+      + '<td>' + operator + '</td>'
+      + '<td>' + escapeHtml(item.note || '—') + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+function buildParams() {
+  const params = new URLSearchParams({
+    page: String(currentPage),
+    page_size: String(PAGE_SIZE)
+  });
+  const values = {
+    user_id: document.getElementById('user-id').value.trim(),
+    action: document.getElementById('action').value,
+    source: document.getElementById('source').value,
+    start: document.getElementById('start').value,
+    end: document.getElementById('end').value
+  };
+  Object.keys(values).forEach(key => {
+    if (values[key]) {
+      params.set(key, values[key]);
+    }
+  });
+  return params;
+}
+
+async function loadAudit(page) {
+  document.getElementById('error').hidden = true;
+  document.getElementById('empty').hidden = true;
+  currentPage = page;
+  try {
+    const response = await fetch('/api/admin/audit?' + buildParams().toString());
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '审计日志加载失败');
+    }
+    currentPage = data.page || 1;
+    totalPages = Math.max(1, data.pages || 1);
+    renderRows(data.items || []);
+    document.getElementById('empty').hidden = (data.items || []).length > 0;
+    document.getElementById('page-info').textContent =
+      '第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + data.total + ' 条';
+    document.getElementById('prev-page').disabled = currentPage <= 1;
+    document.getElementById('next-page').disabled = currentPage >= totalPages;
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('filter-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadAudit(1);
+});
+document.getElementById('reset-filter').addEventListener('click', () => {
+  ['user-id', 'action', 'source', 'start', 'end'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  loadAudit(1);
+});
+document.getElementById('prev-page').addEventListener('click', () => {
+  if (currentPage > 1) {
+    loadAudit(currentPage - 1);
+  }
+});
+document.getElementById('next-page').addEventListener('click', () => {
+  if (currentPage < totalPages) {
+    loadAudit(currentPage + 1);
+  }
+});
+
+loadAudit(1);
+</script>
+{% endblock %}

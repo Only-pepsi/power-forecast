@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ '本企业概览' if is_enterprise else '数据概览' }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ '本企业概览' if is_enterprise else '数据概览' }}</h1>
+  <p class="page-desc">POWER_CLEAN · 日粒度 · kWh</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+<p id="loading" class="state state-loading">正在读表</p>
+
+<div class="stack" id="overview-content" hidden>
+  <section class="stat-grid">
+    <div class="stat-card">
+      <span class="stat-label">{{ '企业' if is_enterprise else '企业数' }}</span>
+      {% if is_enterprise %}
+      <span class="stat-value stat-value--name" id="enterprise-name">—</span>
+      {% else %}
+      <span class="stat-value"><span id="enterprise-count">—</span><span class="stat-unit">家</span></span>
+      {% endif %}
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">数据日期范围</span>
+      <span class="stat-value stat-value--date" id="date-range">—</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">累计电量</span>
+      <div class="reading" id="total-kwh"></div>
+      <span class="hint">kWh · 全区间合计</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">最近 30 天</span>
+      <div class="reading" id="last30-kwh"></div>
+      <span class="hint">kWh · <span id="last30-range">—</span></span>
+    </div>
+  </section>
+
+  <div class="split">
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">统计口径</h2>
+        <span class="hint">不随页面刷新变化</span>
+      </div>
+      <dl class="meta-list">
+        <div>
+          <dt>最近 30 天区间</dt>
+          <dd id="last30-range-text">—</dd>
+        </div>
+        {% if is_enterprise %}
+        <div>
+          <dt>企业范围</dt>
+          <dd>本账号绑定的企业（session.enterprise_user_id）</dd>
+        </div>
+        {% endif %}
+        <div>
+          <dt>统计基准</dt>
+          <dd>以数据最新日期（MAX record_date）为基准，含端点向前 30 天，不使用系统当前时间</dd>
+        </div>
+        <div>
+          <dt>数据源</dt>
+          <dd>power_clean 清洗表，已剔除各企业前 2 个冷启动日</dd>
+        </div>
+        <div>
+          <dt>电量口径</dt>
+          <dd>单企业单日用电量，单位 kWh</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">台账目录</h2>
+        <span class="hint">共 6 册</span>
+      </div>
+      <ol class="index-list">
+        <li><a href="/trend"><span class="no">01</span><span class="name">负荷趋势</span><i>日 / 月用电曲线</i></a></li>
+        <li><a href="/forecast"><span class="no">02</span><span class="name">7 天预测</span><i>递归推演</i></a></li>
+        <li><a href="/backtest"><span class="no">03</span><span class="name">回测结果</span><i>9 窗口 4 模型</i></a></li>
+        <li><a href="/explain"><span class="no">04</span><span class="name">预测归因</span><i>SHAP 贡献</i></a></li>
+        <li><a href="/stats"><span class="no">05</span><span class="name">统计汇总</span><i>区间与环比</i></a></li>
+        <li><a href="/advice"><span class="no">06</span><span class="name">规则建议</span><i>峰谷与突变</i></a></li>
+      </ol>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const IS_ENTERPRISE = {{ 'true' if is_enterprise else 'false' }};
+const OVERVIEW_URL = IS_ENTERPRISE ? '/api/enterprise/overview' : '/api/overview';
+
+function renderReading(el, value) {
+  const text = Number(value || 0).toLocaleString('zh-CN');
+  el.innerHTML = text.split('').map(ch =>
+    /[0-9]/.test(ch)
+      ? '<span class="dg">' + ch + '</span>'
+      : '<span class="dg sep-cell">' + ch + '</span>'
+  ).join('');
+}
+
+async function loadOverview() {
+  const loadingEl = Ledger.byId('loading');
+  const contentEl = Ledger.byId('overview-content');
+  Ledger.clearError();
+  loadingEl.hidden = false;
+  contentEl.hidden = true;
+
+  try {
+    const data = await Ledger.getJson(OVERVIEW_URL);
+    if (IS_ENTERPRISE) {
+      document.getElementById('enterprise-name').textContent =
+        data.enterprise_name || ('user_id ' + data.user_id);
+    } else {
+      document.getElementById('enterprise-count').textContent =
+        Number(data.enterprise_count).toLocaleString('zh-CN');
+    }
+    const range = data.date_range || { start: '—', end: '—' };
+    const last30 = data.last_30_days || { start: '—', end: '—', total_kwh: 0 };
+    document.getElementById('date-range').textContent = range.start + ' ~ ' + range.end;
+    renderReading(document.getElementById('total-kwh'), data.total_kwh);
+    renderReading(document.getElementById('last30-kwh'), last30.total_kwh);
+    document.getElementById('last30-range').textContent = last30.start + ' ~ ' + last30.end;
+    document.getElementById('last30-range-text').textContent = last30.start + ' ~ ' + last30.end;
+    contentEl.hidden = false;
+  } catch (err) {
+    Ledger.error(err.message);
+  } finally {
+    loadingEl.hidden = true;
+  }
+}
+loadOverview();
+</script>
+{% endblock %}

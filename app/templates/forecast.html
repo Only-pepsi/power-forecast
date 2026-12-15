@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}7 天预测{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>7 天预测</h1>
+  <p class="page-desc">LightGBM 单步模型递归 7 步 · 单位 kWh</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="stat-grid">
+  <div class="stat-card">
+    <span class="stat-label">模型</span>
+    <span class="stat-value stat-value--text" id="model-name">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">训练截止日</span>
+    <span class="stat-value stat-value--text" id="train-end">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">预测基准日</span>
+    <span class="stat-value stat-value--text" id="base-date-label">—</span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">历史与预测</h2>
+    <span class="hint">企业 · <span id="user-alias">user_id 1</span></span>
+    <form class="panel-tools" id="forecast-form">
+      <div class="field">
+        <label for="user-id">企业 user_id</label>
+        <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
+      </div>
+      <div class="field">
+        <label for="base-date">基准日期（留空为最新）</label>
+        <input id="base-date" type="date">
+      </div>
+      <button class="btn btn-primary" type="submit">预测</button>
+    </form>
+  </div>
+  <div id="chart" class="chart"></div>
+  <div id="empty" class="state" hidden>该企业历史不足 14 天，暂时无法生成 7 天预测</div>
+  <p class="panel-foot" id="chart-summary" hidden></p>
+</section>
+
+<section class="table-block">
+  <h2>未来 7 天预测</h2>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>预测日期</th>
+          <th class="num">预测用电量（kWh）</th>
+        </tr>
+      </thead>
+      <tbody id="forecast-rows">
+        <tr><td colspan="2" class="table-empty">加载中</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">逐日递归：前一日预测值回填后重算滞后与滚动特征，非 7 个独立模型。</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/echarts.min.js') }}"></script>
+<script>
+const view = Ledger.view('chart', '推算中');
+const summaryEl = Ledger.byId('chart-summary');
+const emptyEl = Ledger.byId('empty');
+const rowsEl = Ledger.byId('forecast-rows');
+
+async function loadForecast() {
+  const userId = Ledger.byId('user-id').value.trim();
+  const baseDate = Ledger.byId('base-date').value;
+  Ledger.clearError();
+  summaryEl.hidden = true;
+  emptyEl.hidden = true;
+  view.loading();
+
+  let url = '/api/forecast?user_id=' + encodeURIComponent(userId);
+  if (baseDate) {
+    url += '&base_date=' + encodeURIComponent(baseDate);
+  }
+
+  try {
+    const data = await Ledger.getJson(url);
+
+    Ledger.byId('model-name').textContent =
+      data.model === 'lightgbm' ? 'LightGBM' : data.model;
+    Ledger.byId('train-end').textContent = data.train_end;
+    Ledger.byId('base-date-label').textContent = data.base_date;
+
+    const history = data.history;
+    const forecast = data.forecast;
+    if (!forecast.length) {
+      view.empty(emptyEl);
+      return;
+    }
+    const categories = history.map(item => item.date).concat(
+      forecast.map(item => item.date)
+    );
+    const historyData = history.map(item => item.kwh).concat(forecast.map(() => null));
+    const forecastData = new Array(Math.max(history.length - 1, 0)).fill(null)
+      .concat(history.length ? [history[history.length - 1].kwh] : [])
+      .concat(forecast.map(item => item.kwh));
+
+    view.render(Ledger.option({
+      categories,
+      legend: ['历史', '预测'],
+      series: [
+        {
+          name: '历史', type: 'line', showSymbol: false,
+          color: Ledger.C.steel,
+          lineStyle: { width: 1.6 },
+          data: historyData
+        },
+        {
+          name: '预测', type: 'line', showSymbol: true, symbolSize: 5,
+          color: Ledger.C.rust,
+          lineStyle: { width: 2, type: 'dashed' },
+          data: forecastData
+        }
+      ]
+    }));
+
+    summaryEl.textContent = '历史 ' + history.length + ' 天 + 预测 ' +
+      forecast.length + ' 天 · 基准日 ' + data.base_date + ' · 单位 kWh';
+    summaryEl.hidden = false;
+
+    rowsEl.innerHTML = forecast.map(item =>
+      '<tr><td>' + item.date + '</td><td class="num">' +
+      Ledger.fmt(item.kwh) + '</td></tr>'
+    ).join('');
+  } catch (err) {
+    view.fail();
+    rowsEl.innerHTML = Ledger.blank(2, '暂无预测结果');
+    Ledger.error(err.message);
+  }
+}
+
+const refreshAlias = Ledger.alias('user-id', 'user-alias');
+Ledger.byId('forecast-form').addEventListener('submit', event => {
+  event.preventDefault();
+  refreshAlias();
+  loadForecast();
+});
+loadForecast();
+refreshAlias();
+</script>
+{% endblock %}

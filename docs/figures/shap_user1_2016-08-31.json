@@ -1,0 +1,62 @@
+{
+  "user_id": 1,
+  "base_date": "2016-08-31",
+  "target_date": "2016-09-01",
+  "model": "lightgbm",
+  "train_end": "2016-05-31",
+  "base_value": 1418.30138,
+  "prediction_kwh": 452.622134,
+  "excluded_feature": "user_id",
+  "top_features": [
+    {
+      "feature": "lag_1",
+      "value": 440.0,
+      "shap": -402.272613
+    },
+    {
+      "feature": "roll_mean_7",
+      "value": 433.428571,
+      "shap": -299.907417
+    },
+    {
+      "feature": "lag_14",
+      "value": 583.0,
+      "shap": -140.38479
+    },
+    {
+      "feature": "lag_7",
+      "value": 584.0,
+      "shap": -120.424487
+    },
+    {
+      "feature": "day",
+      "value": 1.0,
+      "shap": -63.118828
+    },
+    {
+      "feature": "year",
+      "value": 2016.0,
+      "shap": 38.386788
+    },
+    {
+      "feature": "month",
+      "value": 9.0,
+      "shap": 30.827765
+    },
+    {
+      "feature": "roll_std_14",
+      "value": 137.157405,
+      "shap": -25.319044
+    },
+    {
+      "feature": "dow",
+      "value": 3.0,
+      "shap": 19.02482
+    },
+    {
+      "feature": "roll_std_7",
+      "value": 144.068106,
+      "shap": -11.378542
+    }
+  ]
+}

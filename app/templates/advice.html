@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% block title %}规则建议{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>规则建议</h1>
+  <p class="page-desc">基于区间统计与 SHAP 归因的只读模板文本，不引入新模型</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">分析条件</h2>
+    <form class="panel-tools" id="advice-form">
+      <div class="field">
+        <label for="user-id">企业 user_id</label>
+        <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
+      </div>
+      <div class="field">
+        <label for="start-date">开始日期</label>
+        <input id="start-date" type="date">
+      </div>
+      <div class="field">
+        <label for="end-date">结束日期</label>
+        <input id="end-date" type="date">
+      </div>
+      <button class="btn btn-primary" type="submit">生成建议</button>
+    </form>
+  </div>
+  <p class="panel-foot">留空时默认最近 30 天；规则阈值见 D29，结论只用于辅助排查。</p>
+</section>
+
+<section class="stat-grid" id="metric-cards">
+  <div class="stat-card">
+    <span class="stat-label">区间总电量</span>
+    <span class="stat-value"><span id="total-kwh">—</span><span class="stat-unit">kWh</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">日均用电量</span>
+    <span class="stat-value"><span id="avg-kwh">—</span><span class="stat-unit">kWh</span></span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">峰值日</span>
+    <span class="stat-value stat-value--name" id="peak-day">—</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">谷值日</span>
+    <span class="stat-value stat-value--name" id="trough-day">—</span>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">命中规则</h2>
+    <span class="hint" id="rule-count"></span>
+    <span class="hint" id="range-info">—</span>
+  </div>
+  <div id="summary" class="advice-summary">加载中…</div>
+  <div id="advice-list" class="advice-list"></div>
+  <div id="empty" class="state" hidden>该区间没有可用的用电数据，请调整日期范围</div>
+</section>
+
+<section class="panel" id="attribution-panel" hidden>
+  <div class="panel-head">
+    <h2 class="panel-title">预测归因 Top 特征</h2>
+    <span class="hint" id="attribution-meta"></span>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>特征</th><th class="num">SHAP 贡献</th><th class="num">特征值</th></tr>
+      </thead>
+      <tbody id="attribution-rows"></tbody>
+    </table>
+  </div>
+  <p class="panel-foot">SHAP 解释最近一次预测，归因不可用时只保留统计规则。</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const numberFormat = Ledger.fmt;
+const LEVEL_LABELS = { info: '提示', warn: '关注', high: '重点' };
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function renderCards(data) {
+  const points = data.range ? data.range.n_points : 0;
+  document.getElementById('total-kwh').textContent =
+    points ? numberFormat(data.metrics.total_kwh) : '—';
+  document.getElementById('avg-kwh').textContent =
+    points ? Number(data.metrics.avg_kwh).toFixed(2) : '—';
+  document.getElementById('peak-day').textContent =
+    data.peak ? data.peak.date + ' · ' + numberFormat(data.peak.kwh) + ' kWh' : '—';
+  document.getElementById('trough-day').textContent =
+    data.trough ? data.trough.date + ' · ' + numberFormat(data.trough.kwh) + ' kWh' : '—';
+  document.getElementById('range-info').textContent = data.range
+    ? '统计区间 ' + data.range.start + ' ~ ' + data.range.end +
+      ' · ' + data.range.days + ' 天 / ' + data.range.n_points + ' 个数据点'
+    : '—';
+}
+
+function renderAdvice(items) {
+  const listEl = document.getElementById('advice-list');
+  listEl.innerHTML = items.map(item => {
+    const level = LEVEL_LABELS[item.level] || item.level;
+    return '<article class="advice-item advice-item--' + escapeHtml(item.level) + '">' +
+      '<div class="advice-head">' +
+      '<span class="badge badge-' + (item.level === 'high' ? 'danger' : (item.level === 'warn' ? 'warn' : 'muted')) + '">' +
+      escapeHtml(level) + '</span>' +
+      '<h3 class="advice-title">' + escapeHtml(item.title) + '</h3>' +
+      '</div>' +
+      '<p class="advice-message">' + escapeHtml(item.message) + '</p>' +
+      '<p class="advice-code hint">规则：' + escapeHtml(item.code) + '</p>' +
+      '</article>';
+  }).join('');
+}
+
+function renderAttribution(attribution) {
+  const panel = document.getElementById('attribution-panel');
+  const rows = document.getElementById('attribution-rows');
+  if (!attribution || !attribution.available || !(attribution.top_features || []).length) {
+    panel.hidden = true;
+    return;
+  }
+  document.getElementById('attribution-meta').textContent =
+    'base_date ' + attribution.base_date + ' · target_date ' + attribution.target_date;
+  rows.innerHTML = attribution.top_features.map(item =>
+    '<tr><td>' + escapeHtml(item.label || item.feature) + '</td>' +
+    '<td class="num">' + Number(item.shap).toFixed(2) + '</td>' +
+    '<td class="num">' + Number(item.value).toFixed(2) + '</td></tr>'
+  ).join('');
+  panel.hidden = false;
+}
+
+async function loadAdvice() {
+  const userId = Ledger.byId('user-id').value.trim();
+  const startDate = Ledger.byId('start-date').value;
+  const endDate = Ledger.byId('end-date').value;
+  const emptyEl = Ledger.byId('empty');
+  const summaryEl = Ledger.byId('summary');
+  const listEl = Ledger.byId('advice-list');
+  Ledger.clearError();
+  emptyEl.hidden = true;
+  summaryEl.textContent = '加载中…';
+  listEl.innerHTML = '';
+
+  let url = '/api/advice?user_id=' + encodeURIComponent(userId);
+  if (startDate) {
+    url += '&start=' + encodeURIComponent(startDate);
+  }
+  if (endDate) {
+    url += '&end=' + encodeURIComponent(endDate);
+  }
+
+  try {
+    const data = await Ledger.getJson(url);
+    renderCards(data);
+    summaryEl.textContent = data.summary;
+    renderAdvice(data.advice || []);
+    Ledger.byId('rule-count').textContent =
+      '共 ' + (data.advice || []).length + ' 条';
+    renderAttribution(data.attribution);
+    emptyEl.hidden = Boolean(data.range && data.range.n_points > 0);
+  } catch (err) {
+    summaryEl.textContent = '—';
+    emptyEl.hidden = true;
+    Ledger.byId('attribution-panel').hidden = true;
+    Ledger.error(err.message);
+  }
+}
+
+Ledger.byId('advice-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadAdvice();
+});
+loadAdvice();
+</script>
+{% endblock %}

@@ -1,0 +1,486 @@
+{% extends "base.html" %}
+{% block title %}企业数据接入{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>企业数据接入</h1>
+  <p class="page-desc">CSV/Excel 导入先预览后提交 · 单条数据增删改 · 所有变更写入审计</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+<div id="success" class="alert alert-info" role="status" hidden></div>
+
+{% if is_admin %}
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">选择企业</h2>
+    <form id="user-form" class="panel-tools">
+      <div class="field">
+        <label for="admin-user-id">user_id</label>
+        <input id="admin-user-id" type="number" min="1" step="1" placeholder="输入企业 user_id">
+      </div>
+      <button class="btn btn-primary" type="submit">加载</button>
+    </form>
+  </div>
+  <p class="hint">管理员可切换任意企业；导入、单条增删改均以该 user_id 为准。</p>
+</section>
+{% else %}
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">当前企业</h2>
+    <span class="badge badge-muted">user_id {{ scope_user_id }}</span>
+  </div>
+  <p class="hint">企业账号已锁定为 session.enterprise_user_id，不能操作其他企业数据。</p>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">批量导入</h2>
+    <span class="hint">CSV：UTF-8/GBK；Excel：.xlsx；≤5 MB，≤50,000 行</span>
+  </div>
+  <form id="upload-form" class="panel-tools">
+    <div class="field">
+      <label for="import-file">选择文件</label>
+      <input id="import-file" type="file" accept=".csv,.xlsx">
+    </div>
+    <button class="btn btn-primary" type="submit" id="upload-btn">上传并预览</button>
+  </form>
+  <p class="hint">列名需包含 record_date、power_kwh；日期窗口 {{ config['ANALYSIS_START_DATE'] }} ~ {{ config['ANALYSIS_END_DATE'] }}；预览不会写入 power_clean。</p>
+
+  <div id="preview-panel" class="panel" hidden>
+    <div class="panel-head">
+      <h2 class="panel-title">预览结果</h2>
+      <span class="hint" id="preview-summary">—</span>
+    </div>
+    <div class="table-block">
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th class="num">行号</th><th>日期</th><th class="num">电量 kWh</th><th>动作</th><th class="num">原值</th></tr>
+          </thead>
+          <tbody id="preview-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="error-block" hidden>
+      <h3 class="panel-title">错误行</h3>
+      <div class="table-block">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr><th class="num">行号</th><th>错误</th><th>原文</th></tr>
+            </thead>
+            <tbody id="preview-errors"></tbody>
+          </table>
+        </div>
+      </div>
+      <p class="hint" id="error-truncated" hidden>错误较多，仅展示前 100 条；提交时错误行会跳过。</p>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="button" id="commit-btn">提交有效行</button>
+      <button class="btn btn-ghost" type="button" id="cancel-btn">取消批次</button>
+      <span class="hint" id="preview-batch">—</span>
+    </div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">批次历史</h2>
+    <button class="btn btn-ghost btn-sm" type="button" id="refresh-batches">刷新</button>
+  </div>
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th class="num">批次</th><th>文件</th><th>状态</th><th class="num">总行</th><th class="num">有效</th><th class="num">错误</th><th>创建时间</th></tr>
+        </thead>
+        <tbody id="batch-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <p class="hint" id="batch-empty" hidden>暂无导入批次</p>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">单条数据</h2>
+    <span class="hint">仅实际变化写审计；全局最新日期删除受保护</span>
+  </div>
+  <form id="record-form" class="panel-tools">
+    <span class="tool-label">写入</span>
+    <div class="field">
+      <label for="record-date">日期</label>
+      <input id="record-date" type="date" min="{{ config['ANALYSIS_START_DATE'] }}" max="{{ config['ANALYSIS_END_DATE'] }}" required>
+    </div>
+    <div class="field">
+      <label for="record-kwh">电量 kWh</label>
+      <input id="record-kwh" type="number" min="1" max="9999999" step="1" required>
+    </div>
+    <button class="btn btn-primary" type="button" id="create-record">新增</button>
+    <button class="btn btn-ghost" type="button" id="update-record">更新</button>
+    <button class="btn btn-danger" type="button" id="delete-record">删除</button>
+  </form>
+
+  <div class="panel-tools">
+    <span class="tool-label">筛选</span>
+    <div class="field">
+      <label for="filter-start">开始日期</label>
+      <input id="filter-start" type="date" min="{{ config['ANALYSIS_START_DATE'] }}" max="{{ config['ANALYSIS_END_DATE'] }}">
+    </div>
+    <div class="field">
+      <label for="filter-end">结束日期</label>
+      <input id="filter-end" type="date" min="{{ config['ANALYSIS_START_DATE'] }}" max="{{ config['ANALYSIS_END_DATE'] }}">
+    </div>
+    <button class="btn btn-ghost btn-sm" type="button" id="filter-records">筛选</button>
+  </div>
+
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr><th>日期</th><th class="num">电量 kWh</th><th>操作</th></tr>
+        </thead>
+        <tbody id="record-body"></tbody>
+      </table>
+    </div>
+  </div>
+  <div class="panel-foot pager">
+    <span class="hint" id="record-page-info">—</span>
+    <button class="btn btn-ghost btn-sm" type="button" id="record-prev">上一页</button>
+    <button class="btn btn-ghost btn-sm" type="button" id="record-next">下一页</button>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const IS_ADMIN = {{ 'true' if is_admin else 'false' }};
+const SCOPE_USER_ID = {{ scope_user_id if scope_user_id else 'null' }};
+let currentBatchId = null;
+let recordPage = 1;
+let recordPages = 1;
+
+function getUserId() {
+  if (!IS_ADMIN) {
+    return SCOPE_USER_ID;
+  }
+  const value = document.getElementById('admin-user-id').value.trim();
+  return value ? parseInt(value, 10) : null;
+}
+
+function withUser(url, separator) {
+  const userId = getUserId();
+  if (IS_ADMIN && userId) {
+    return url + separator + 'user_id=' + userId;
+  }
+  return url;
+}
+
+function showError(message) {
+  const el = document.getElementById('error');
+  el.textContent = message;
+  el.hidden = false;
+  document.getElementById('success').hidden = true;
+}
+
+function showSuccess(message) {
+  const el = document.getElementById('success');
+  el.textContent = message;
+  el.hidden = false;
+  document.getElementById('error').hidden = true;
+}
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function statusBadge(status) {
+  const labels = {
+    preview: '待提交', committed: '已提交', cancelled: '已取消', failed: '失败'
+  };
+  const cls = status === 'committed' ? 'badge badge-ok'
+    : (status === 'preview' ? 'badge badge-warn' : 'badge badge-muted');
+  return '<span class="' + cls + '">' + (labels[status] || status) + '</span>';
+}
+
+async function loadBatches() {
+  const userId = getUserId();
+  if (IS_ADMIN && !userId) {
+    return;
+  }
+  try {
+    const response = await fetch(withUser('/api/enterprise/import/batches?page=1&page_size=10', '&'));
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '批次加载失败');
+    }
+    const tbody = document.getElementById('batch-body');
+    tbody.innerHTML = (data.items || []).map(item =>
+      '<tr>'
+      + '<td class="num">' + item.batch_id + '</td>'
+      + '<td>' + escapeHtml(item.filename) + '</td>'
+      + '<td>' + statusBadge(item.status) + '</td>'
+      + '<td class="num">' + item.total_rows + '</td>'
+      + '<td class="num">' + item.valid_rows + '</td>'
+      + '<td class="num">' + item.error_rows + '</td>'
+      + '<td>' + escapeHtml(item.created_at || '—') + '</td>'
+      + '</tr>'
+    ).join('');
+    document.getElementById('batch-empty').hidden = (data.items || []).length > 0;
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function loadRecords(page) {
+  const userId = getUserId();
+  if (IS_ADMIN && !userId) {
+    return;
+  }
+  const start = document.getElementById('filter-start').value;
+  const end = document.getElementById('filter-end').value;
+  let url = '/api/enterprise/power?page=' + page + '&page_size=20';
+  if (start) { url += '&start=' + start; }
+  if (end) { url += '&end=' + end; }
+  url = withUser(url, '&');
+  try {
+    const response = await fetch(url);
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '记录加载失败');
+    }
+    recordPage = data.page || 1;
+    recordPages = Math.max(1, data.pages || 1);
+    document.getElementById('record-body').innerHTML = (data.items || []).map(item =>
+      '<tr>'
+      + '<td>' + escapeHtml(item.record_date) + '</td>'
+      + '<td class="num">' + Number(item.power_kwh).toLocaleString('zh-CN') + '</td>'
+      + '<td><button class="btn btn-ghost btn-sm" type="button" '
+      + 'data-date="' + escapeHtml(item.record_date) + '" '
+      + 'data-kwh="' + item.power_kwh + '">填入</button></td>'
+      + '</tr>'
+    ).join('');
+    document.getElementById('record-page-info').textContent =
+      '第 ' + recordPage + ' / ' + recordPages + ' 页 · 共 ' + data.total + ' 条';
+    document.getElementById('record-prev').disabled = recordPage <= 1;
+    document.getElementById('record-next').disabled = recordPage >= recordPages;
+    document.querySelectorAll('#record-body button').forEach(button => {
+      button.addEventListener('click', () => {
+        document.getElementById('record-date').value = button.dataset.date;
+        document.getElementById('record-kwh').value = button.dataset.kwh;
+      });
+    });
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+function renderPreview(data) {
+  currentBatchId = data.batch.batch_id;
+  document.getElementById('preview-panel').hidden = false;
+  document.getElementById('preview-batch').textContent =
+    '批次 #' + data.batch.batch_id + ' · ' + data.batch.filename;
+  document.getElementById('preview-summary').textContent =
+    '总行 ' + data.batch.total_rows + ' · 有效 ' + data.batch.valid_rows
+    + ' · 错误 ' + data.batch.error_rows;
+  document.getElementById('preview-body').innerHTML = (data.preview || []).map(row =>
+    '<tr>'
+    + '<td class="num">' + row.row_no + '</td>'
+    + '<td>' + escapeHtml(row.record_date) + '</td>'
+    + '<td class="num">' + Number(row.power_kwh).toLocaleString('zh-CN') + '</td>'
+    + '<td>' + (row.action === 'update' ? '更新' : '新增') + '</td>'
+    + '<td class="num">' + (row.old_kwh == null ? '—' : Number(row.old_kwh).toLocaleString('zh-CN')) + '</td>'
+    + '</tr>'
+  ).join('');
+  document.getElementById('preview-errors').innerHTML = (data.errors || []).map(row =>
+    '<tr>'
+    + '<td class="num">' + row.row_no + '</td>'
+    + '<td>' + escapeHtml(row.error_message) + '（' + escapeHtml(row.error_code) + '）</td>'
+    + '<td>' + escapeHtml(row.raw_line) + '</td>'
+    + '</tr>'
+  ).join('');
+  document.getElementById('error-block').hidden = (data.errors || []).length === 0;
+  document.getElementById('error-truncated').hidden = !data.error_truncated;
+}
+
+document.getElementById('upload-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const fileInput = document.getElementById('import-file');
+  if (!fileInput.files.length) {
+    showError('请选择 CSV 或 Excel 文件');
+    return;
+  }
+  const userId = getUserId();
+  if (IS_ADMIN && !userId) {
+    showError('请先输入并加载企业 user_id');
+    return;
+  }
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+  if (IS_ADMIN) {
+    formData.append('user_id', userId);
+  }
+  const button = document.getElementById('upload-btn');
+  button.disabled = true;
+  button.textContent = '上传中…';
+  try {
+    const response = await fetch('/api/enterprise/import/preview', {
+      method: 'POST', body: formData
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '预览失败');
+    }
+    renderPreview(data);
+    showSuccess('预览完成，尚未写入 power_clean');
+    loadBatches();
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = '上传并预览';
+  }
+});
+
+async function batchAction(url, successText) {
+  if (!currentBatchId) {
+    showError('请先上传并预览');
+    return;
+  }
+  const body = { batch_id: currentBatchId };
+  if (IS_ADMIN) {
+    body.user_id = getUserId();
+  }
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '操作失败');
+    }
+    showSuccess(successText(data));
+    document.getElementById('preview-panel').hidden = true;
+    currentBatchId = null;
+    loadBatches();
+    loadRecords(1);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('commit-btn').addEventListener('click', () => {
+  batchAction('/api/enterprise/import/commit', data =>
+    '提交完成：新增 ' + data.inserted + '，更新 ' + data.updated
+    + '，未变化 ' + data.unchanged + '，跳过错误 ' + data.skipped_errors
+  );
+});
+document.getElementById('cancel-btn').addEventListener('click', () => {
+  if (confirm('确定取消该预览批次？')) {
+    batchAction('/api/enterprise/import/cancel', () => '批次已取消');
+  }
+});
+
+async function recordAction(method, successText) {
+  const userId = getUserId();
+  if (IS_ADMIN && !userId) {
+    showError('请先输入并加载企业 user_id');
+    return;
+  }
+  const payload = {
+    record_date: document.getElementById('record-date').value,
+    power_kwh: document.getElementById('record-kwh').value
+  };
+  if (IS_ADMIN) {
+    payload.user_id = userId;
+  }
+  if (method === 'DELETE') {
+    delete payload.power_kwh;
+    if (!confirm('确定删除该日期的记录？')) {
+      return;
+    }
+  }
+  try {
+    const response = await fetch('/api/enterprise/power', {
+      method: method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (response.status === 409 && data.requires_confirmation && IS_ADMIN) {
+      if (confirm('该记录涉及全局最新日期，确认继续删除？')) {
+        const reason = prompt('请输入删除原因（必填，将写入审计）：');
+        if (!reason || !reason.trim()) {
+          showError('删除原因不能为空');
+          return;
+        }
+        const confirmText = prompt('请输入大写 DELETE 确认删除：');
+        if (confirmText !== 'DELETE') {
+          showError('确认失败：请输入大写 DELETE');
+          return;
+        }
+        payload.confirm_global_max = true;
+        payload.confirm_text = confirmText;
+        payload.reason = reason.trim();
+        const retry = await fetch('/api/enterprise/power', {
+          method: method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const retryData = await retry.json();
+        if (!retry.ok) {
+          throw new Error(retryData.message || '删除失败');
+        }
+        showSuccess('删除成功');
+        loadRecords(recordPage);
+        return;
+      }
+      return;
+    }
+    if (!response.ok) {
+      throw new Error(data.message || '操作失败');
+    }
+    showSuccess(successText(data));
+    loadRecords(recordPage);
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('create-record').addEventListener('click', () => {
+  recordAction('POST', () => '新增成功');
+});
+document.getElementById('update-record').addEventListener('click', () => {
+  recordAction('PUT', data => data.changed ? '更新成功' : '电量未变化');
+});
+document.getElementById('delete-record').addEventListener('click', () => {
+  recordAction('DELETE', () => '删除成功');
+});
+document.getElementById('filter-records').addEventListener('click', () => {
+  loadRecords(1);
+});
+document.getElementById('record-prev').addEventListener('click', () => {
+  if (recordPage > 1) { loadRecords(recordPage - 1); }
+});
+document.getElementById('record-next').addEventListener('click', () => {
+  if (recordPage < recordPages) { loadRecords(recordPage + 1); }
+});
+document.getElementById('refresh-batches').addEventListener('click', loadBatches);
+{% if is_admin %}
+document.getElementById('user-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadBatches();
+  loadRecords(1);
+});
+{% endif %}
+
+loadBatches();
+loadRecords(1);
+</script>
+{% endblock %}

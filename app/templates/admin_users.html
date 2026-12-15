@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}用户管理{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>用户管理</h1>
+  <p class="page-desc">全部账号 · 角色与企业绑定 · 禁用/启用；不能禁用当前登录账号</p>
+</div>
+
+<div id="error" class="alert alert-error" role="alert" hidden></div>
+<div id="success" class="alert alert-info" role="status" hidden></div>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2 class="panel-title">账号列表</h2>
+    <form id="filter-form" class="panel-tools">
+      <div class="field">
+        <label for="keyword">搜索</label>
+        <input id="keyword" type="text" placeholder="用户名 / 显示名 / user_id / 企业名称">
+      </div>
+      <div class="field">
+        <label for="role">角色</label>
+        <select id="role">
+          <option value="">全部</option>
+          <option value="admin">管理员</option>
+          <option value="enterprise">企业</option>
+          <option value="user">旧用户</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="status">状态</label>
+        <select id="status">
+          <option value="">全部</option>
+          <option value="active">启用</option>
+          <option value="disabled">禁用</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">筛选</button>
+      <button class="btn btn-ghost" type="button" id="reset-filter">重置</button>
+    </form>
+  </div>
+
+  <div class="table-block">
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th class="num">ID</th>
+            <th>用户名</th>
+            <th>角色</th>
+            <th>企业绑定</th>
+            <th>显示名</th>
+            <th>状态</th>
+            <th>最近登录</th>
+            <th>创建时间</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="account-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div id="empty" class="state" hidden>没有匹配的账号</div>
+  <div class="panel-foot pager">
+    <span class="hint" id="page-info">—</span>
+    <button class="btn btn-ghost btn-sm" id="prev-page" type="button">上一页</button>
+    <button class="btn btn-ghost btn-sm" id="next-page" type="button">下一页</button>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+const CURRENT_USER_ID = {{ session.get('user_id') or 0 }};
+const PAGE_SIZE = 20;
+let currentPage = 1;
+let totalPages = 1;
+
+const ROLE_LABELS = { admin: '管理员', enterprise: '企业', user: '旧用户' };
+const STATUS_LABELS = { active: '启用', disabled: '禁用' };
+
+function escapeHtml(value) {
+  return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function showError(message) {
+  const errorEl = document.getElementById('error');
+  errorEl.textContent = message;
+  errorEl.hidden = false;
+  document.getElementById('success').hidden = true;
+}
+
+function showSuccess(message) {
+  const successEl = document.getElementById('success');
+  successEl.textContent = message;
+  successEl.hidden = false;
+  document.getElementById('error').hidden = true;
+}
+
+function renderRows(items) {
+  const tbody = document.getElementById('account-body');
+  tbody.innerHTML = items.map(item => {
+    const isSelf = item.id === CURRENT_USER_ID;
+    const roleClass = item.role === 'admin' ? 'badge badge-muted' : 'badge badge-ok';
+    const statusClass = item.status === 'active' ? 'badge badge-ok' : 'badge badge-warn';
+    const enterprise = item.enterprise_user_id
+      ? '<span class="num">user_id ' + item.enterprise_user_id + '</span>'
+        + (item.enterprise_name
+          ? '<br><span class="hint">' + escapeHtml(item.enterprise_name) + '</span>'
+          : '')
+      : '<span class="hint">未绑定</span>';
+    const action = isSelf
+      ? '<span class="hint">当前账号</span>'
+      : '<button class="btn btn-sm ' + (item.status === 'active' ? 'btn-danger' : 'btn-ghost')
+        + '" type="button" data-account-id="' + item.id + '" data-status="'
+        + (item.status === 'active' ? 'disabled' : 'active') + '">'
+        + (item.status === 'active' ? '禁用' : '启用') + '</button>';
+
+    return '<tr>'
+      + '<td class="num">' + item.id + '</td>'
+      + '<td>' + escapeHtml(item.username) + '</td>'
+      + '<td><span class="' + roleClass + '">'
+        + (ROLE_LABELS[item.role] || escapeHtml(item.role)) + '</span></td>'
+      + '<td>' + enterprise + '</td>'
+      + '<td>' + escapeHtml(item.display_name || '—') + '</td>'
+      + '<td><span class="' + statusClass + '">'
+        + (STATUS_LABELS[item.status] || escapeHtml(item.status)) + '</span></td>'
+      + '<td>' + escapeHtml(item.last_login_at || '—') + '</td>'
+      + '<td>' + escapeHtml(item.created_at || '—') + '</td>'
+      + '<td>' + action + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function loadAccounts(page) {
+  document.getElementById('error').hidden = true;
+  document.getElementById('empty').hidden = true;
+  const params = new URLSearchParams({
+    keyword: document.getElementById('keyword').value.trim(),
+    role: document.getElementById('role').value,
+    status: document.getElementById('status').value,
+    page: String(page),
+    page_size: String(PAGE_SIZE)
+  });
+
+  try {
+    const response = await fetch('/api/admin/users?' + params.toString());
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '账号列表加载失败');
+    }
+    currentPage = data.page || 1;
+    totalPages = Math.max(1, data.pages || 1);
+    renderRows(data.items || []);
+    document.getElementById('empty').hidden = (data.items || []).length > 0;
+    document.getElementById('page-info').textContent =
+      '第 ' + currentPage + ' / ' + totalPages + ' 页 · 共 ' + data.total + ' 个账号';
+    document.getElementById('prev-page').disabled = currentPage <= 1;
+    document.getElementById('next-page').disabled = currentPage >= totalPages;
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+document.getElementById('filter-form').addEventListener('submit', event => {
+  event.preventDefault();
+  loadAccounts(1);
+});
+document.getElementById('reset-filter').addEventListener('click', () => {
+  document.getElementById('keyword').value = '';
+  document.getElementById('role').value = '';
+  document.getElementById('status').value = '';
+  loadAccounts(1);
+});
+document.getElementById('prev-page').addEventListener('click', () => {
+  if (currentPage > 1) {
+    loadAccounts(currentPage - 1);
+  }
+});
+document.getElementById('next-page').addEventListener('click', () => {
+  if (currentPage < totalPages) {
+    loadAccounts(currentPage + 1);
+  }
+});
+document.getElementById('account-body').addEventListener('click', async event => {
+  const button = event.target.closest('button[data-account-id]');
+  if (!button) {
+    return;
+  }
+  const accountId = button.dataset.accountId;
+  const status = button.dataset.status;
+  if (status === 'disabled' && !confirm('禁用后该账号将无法登录，确定禁用？')) {
+    return;
+  }
+  button.disabled = true;
+  try {
+    const response = await fetch('/api/admin/users/' + accountId + '/status', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: status })
+    });
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || '操作失败');
+    }
+    showSuccess('账号 ' + accountId + ' 已' + (status === 'disabled' ? '禁用' : '启用'));
+    loadAccounts(currentPage);
+  } catch (err) {
+    showError(err.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+loadAccounts(1);
+</script>
+{% endblock %}

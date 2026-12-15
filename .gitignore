@@ -1,0 +1,14 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+models/
+
+# 原始数据，本地已有，不必上传
+tianchi_power.csv
+
+# IDE 与缓存
+.idea/
+.trae/
+.pytest_cache/

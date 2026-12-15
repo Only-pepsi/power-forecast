@@ -154,7 +154,7 @@ docs/                 设计、决策、回测、验收文档
 
 - `docs/MVP_stage1_analysis.md`：任务书与数据初探
 - `docs/MVP_stage2_design.md`：MVP 范围与验收
-- `docs/decisions.md`：D1–D37 决策
+- `docs/decisions.md`：D1–D41 决策
 - `docs/backtest_results.md`：回测结果
 - `docs/figures/`：回测图（唯一来源，页面经 `pages.figure` 读取）
 - `docs/segment_wape.md`：分档 WAPE

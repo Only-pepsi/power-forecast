@@ -55,4 +55,4 @@
 
 ### 发给新对话的开场白（整段复制）
 
-> 项目在 `E:/project`（Flask + MySQL + LightGBM 负荷预测）。先读 `docs/todo.md`、`docs/ai-handoff.md`、`docs/decisions.md`（D1–D41 为准），再跑 `pytest -q` 确认 155 passed（解释器 `D:\anaconda3\envs\python382-web-flask\python.exe`）。硬约束：改库先问我；更好的方案先问；测试只许加不许改断言；指标只由 `scripts/backtest.py` 跑；Git 已授权（D41），提交/推送前先问我。代码瘦身已放弃，其余已否决项见 `docs/todo.md` §2，别重开。当前任务：<填任务>。
+> 项目在 `E:/project`（Flask + MySQL + LightGBM 负荷预测）。先读 `docs/todo.md`、`docs/ai-handoff.md`、`docs/decisions.md`（D1–D41 为准），再跑 `pytest -q` 确认 155 passed（解释器 `D:\anaconda3\envs\python382-web-flask\python.exe`）。硬约束：改库先问我；更好的方案先问；测试只许加不许改断言；指标只由 `scripts/backtest.py` 跑；Git 已授权（D41），提交/推送前先问我。当前任务：<填任务>。

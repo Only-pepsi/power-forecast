@@ -2,6 +2,8 @@
 
 本科毕业设计 MVP。后端 Flask，前端 ECharts，数据存 MySQL，模型为 LightGBM 全局单步递归预测，归因用 SHAP。
 
+> 仓库地址：https://github.com/Only-pepsi/power-forecast
+
 ## 已实现功能
 
 - 账号：注册、登录、退出，`admin` / `enterprise` 角色，禁用账号拦截

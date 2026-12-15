@@ -374,3 +374,13 @@
 - 未动：`.idea`（21K）、`.trae`（96K）是 IDE 本地配置，删了丢工作区设置；`.env` 运行时必需；
   `.gitignore` 1K，防止以后误 init 把 `.env` 带进去。
 - 结果：项目 21MB、顶层 14 项；数据库无变更。
+
+## D41 GitHub 上传（用户授权放开 Git）
+- 状态：Verified（2026-12-15）
+- 用户授权：2026-12-15 用户明确授权由 AI 代为执行 `git` 命令，解除 D12 与 `ai-handoff.md` §6.1「完全不碰 Git」的约束；**后续 commit/push 仍先问用户**，不得擅自操作。
+- 仓库：`https://github.com/Only-pepsi/power-forecast`（Public，分支 `main`）。本地 `git init` 后首次提交 `9990c72`（98 个文件），README 补仓库地址后 `11042eb`。
+- `.gitignore` 增补：`tianchi_power.csv`、`.idea/`、`.trae/`、`.pytest_cache/`；原有 `.env`、`__pycache__/`、`*.pyc`、`.venv/`、`venv/`、`models/` 保留。`.env`、`models/`、原始 CSV 均未上传。
+- `README.md` 开头补仓库地址一行。
+- 安全：GitHub 访问令牌只存本机 git 配置，**不写入文档、代码或提交物**；是否撤销/轮换由用户决定（本次用户选择暂不更换）。
+- 测试：上传与 README 改动后 `pytest -q` 仍 **155 passed**（20.6s）。
+- 数据库：无变更。D12「不初始化 Git」与 D40「防误 init」为当时状态，自 D41 起以本条为准。

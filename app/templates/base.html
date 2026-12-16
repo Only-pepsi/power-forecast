@@ -31,7 +31,7 @@
         {% elif is_admin %}
         <a href="/data" class="{{ 'active' if request.path == '/data' else '' }}">数据</a>
         <a href="/admin/enterprises" class="{{ 'active' if request.path == '/admin/enterprises' else '' }}">企业档案</a>
-        <a href="/admin/users" class="{{ 'active' if request.path == '/admin/users' else '' }}">用户</a>
+        <a href="/admin/users" class="{{ 'active' if request.path == '/admin/users' else '' }}">账号管理</a>
         <a href="/admin/imports" class="{{ 'active' if request.path == '/admin/imports' else '' }}">导入</a>
         <a href="/admin/audit" class="{{ 'active' if request.path == '/admin/audit' else '' }}">审计</a>
         {% endif %}
@@ -43,13 +43,6 @@
       </div>
       {% endif %}
     </div>
-    {% if session.get('user_id') %}
-    <div class="strip">
-      <span>抄表台账 · 日粒度</span>
-      <span>{{ config['ANALYSIS_START_DATE'] }} — {{ config['ANALYSIS_END_DATE'] }}</span>
-      <span class="strip-end">单位 kWh · 源表 power_clean</span>
-    </div>
-    {% endif %}
   </header>
   <main class="page {% block page_class %}{% endblock %}">
     {% block content %}{% endblock %}

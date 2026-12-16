@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>7 天预测</h1>
-  <p class="page-desc">LightGBM 单步模型递归 7 步 · 单位 kWh</p>
+  <p class="page-desc">未来 7 天用电量预测 · 单位 kWh</p>
 </div>
 
 <div id="error" class="alert alert-error" role="alert" hidden></div>
@@ -26,15 +26,15 @@
 <section class="panel">
   <div class="panel-head">
     <h2 class="panel-title">历史与预测</h2>
-    <span class="hint">企业 · <span id="user-alias">user_id 1</span></span>
     <form class="panel-tools" id="forecast-form">
       <div class="field">
         <label for="user-id">企业 user_id</label>
         <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
       </div>
+      <span class="hint" id="user-alias">user_id 1</span>
       <div class="field">
-        <label for="base-date">基准日期（留空为最新）</label>
-        <input id="base-date" type="date">
+        <label for="base-date">基准日期</label>
+        <input id="base-date" type="date" value="{{ config['ANALYSIS_END_DATE'] }}">
       </div>
       <button class="btn btn-primary" type="submit">预测</button>
     </form>

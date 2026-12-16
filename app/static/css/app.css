@@ -197,23 +197,6 @@ img { max-width: 100%; display: block; }
   white-space: nowrap;
 }
 
-/* 台账信息条 */
-.strip {
-  max-width: var(--page-max);
-  margin: 0 auto;
-  padding: 5px var(--sp-6) 6px;
-  display: flex;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-  font-size: 10.5px;
-  letter-spacing: .14em;
-  color: var(--ink-3);
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-  background: var(--paper);
-}
-.strip .strip-end { margin-left: auto; }
-
 /* ===== 4. 账页 ===== */
 .page {
   position: relative;
@@ -869,7 +852,6 @@ select { background: transparent; }
   .nav { order: 3; width: 100%; }
   .nav a { padding: 0 8px 8px; }
   .user-area { padding-bottom: 8px; }
-  .strip { padding: 5px var(--sp-4); font-size: 10px; }
   .page { padding: var(--sp-5) var(--sp-4) var(--sp-6) 38px; }
   .page::before { left: 22px; }
 }

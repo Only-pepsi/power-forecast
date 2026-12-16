@@ -11,12 +11,12 @@
 <section class="panel">
   <div class="panel-head">
     <h2 class="panel-title">用电量曲线</h2>
-    <span class="hint">企业 · <span id="user-alias">user_id 1</span></span>
     <form class="panel-tools" id="trend-form">
       <div class="field">
         <label for="user-id">企业 user_id</label>
         <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
       </div>
+      <span class="hint" id="user-alias">user_id 1</span>
       <div class="field">
         <label for="granularity">粒度</label>
         <select id="granularity">

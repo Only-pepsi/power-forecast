@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>规则建议</h1>
-  <p class="page-desc">基于区间统计与 SHAP 归因的只读模板文本，不引入新模型</p>
+  <p class="page-desc">基于区间统计与 SHAP 归因的规则提示</p>
 </div>
 
 <div id="error" class="alert alert-error" role="alert" hidden></div>
@@ -27,7 +27,7 @@
       <button class="btn btn-primary" type="submit">生成建议</button>
     </form>
   </div>
-  <p class="panel-foot">留空时默认最近 30 天；规则阈值见 D29，结论只用于辅助排查。</p>
+  <p class="panel-foot">留空时默认最近 30 天；结论只用于辅助排查。</p>
 </section>
 
 <section class="stat-grid" id="metric-cards">
@@ -80,6 +80,21 @@
 <script>
 const numberFormat = Ledger.fmt;
 const LEVEL_LABELS = { info: '提示', warn: '关注', high: '重点' };
+
+function setDefaultRange() {
+  const startEl = Ledger.byId('start-date');
+  const endEl = Ledger.byId('end-date');
+  if (startEl.value || endEl.value) return;
+  const parts = '{{ config["ANALYSIS_END_DATE"] }}'.split('-').map(Number);
+  const end = new Date(parts[0], parts[1] - 1, parts[2]);
+  const start = new Date(parts[0], parts[1] - 1, parts[2] - 29);
+  const fmt = d => d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+  endEl.value = fmt(end);
+  startEl.value = fmt(start);
+}
+setDefaultRange();
 
 function escapeHtml(value) {
   return String(value == null ? '' : value).replace(/[&<>"']/g, ch => ({

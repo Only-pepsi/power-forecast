@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>{{ '本企业概览' if is_enterprise else '数据概览' }}</h1>
-  <p class="page-desc">POWER_CLEAN · 日粒度 · kWh</p>
+  <p class="page-desc">数据表 power_clean</p>
 </div>
 
 <div id="error" class="alert alert-error" role="alert" hidden></div>
@@ -39,30 +39,15 @@
     <section class="panel">
       <div class="panel-head">
         <h2 class="panel-title">统计口径</h2>
-        <span class="hint">不随页面刷新变化</span>
       </div>
       <dl class="meta-list">
         <div>
           <dt>最近 30 天区间</dt>
           <dd id="last30-range-text">—</dd>
         </div>
-        {% if is_enterprise %}
-        <div>
-          <dt>企业范围</dt>
-          <dd>本账号绑定的企业（session.enterprise_user_id）</dd>
-        </div>
-        {% endif %}
-        <div>
-          <dt>统计基准</dt>
-          <dd>以数据最新日期（MAX record_date）为基准，含端点向前 30 天，不使用系统当前时间</dd>
-        </div>
         <div>
           <dt>数据源</dt>
           <dd>power_clean 清洗表，已剔除各企业前 2 个冷启动日</dd>
-        </div>
-        <div>
-          <dt>电量口径</dt>
-          <dd>单企业单日用电量，单位 kWh</dd>
         </div>
       </dl>
     </section>

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>统计汇总</h1>
-  <p class="page-desc">单企业区间统计 · 数据源 power_clean</p>
+  <p class="page-desc">单企业区间统计 · 单位 kWh</p>
 </div>
 
 <div id="error" class="alert alert-error" role="alert" hidden></div>
@@ -84,6 +84,21 @@ const changeRowsEl = Ledger.byId('change-rows');
 const peakFootEl = Ledger.byId('peak-foot');
 
 const numberFormat = Ledger.fmt;
+
+function setDefaultRange() {
+  const startEl = Ledger.byId('start-date');
+  const endEl = Ledger.byId('end-date');
+  if (startEl.value || endEl.value) return;
+  const parts = '{{ config["ANALYSIS_END_DATE"] }}'.split('-').map(Number);
+  const end = new Date(parts[0], parts[1] - 1, parts[2]);
+  const start = new Date(parts[0], parts[1] - 1, parts[2] - 29);
+  const fmt = d => d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+  endEl.value = fmt(end);
+  startEl.value = fmt(start);
+}
+setDefaultRange();
 
 function renderCards(data) {
   document.getElementById('total-kwh').textContent =

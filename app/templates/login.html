@@ -5,7 +5,6 @@
 <section class="login-card">
   <span class="seal" aria-hidden="true">抄表台账</span>
   <h1>企业用电负荷时序预测分析系统</h1>
-  <p class="page-desc">登录后查看概览、趋势、预测、回测与归因</p>
 
   {% if registered %}
   <div class="alert alert-info" role="status">注册成功，请使用新账号登录</div>
@@ -30,7 +29,6 @@
     <button class="btn btn-primary btn-block" type="submit">登录</button>
   </form>
 
-  <p class="login-foot login-foot--link">还没有企业账号？<a href="{{ url_for('auth.register') }}">注册企业账号</a></p>
-  <p class="login-foot">1,454 家企业 · {{ config['ANALYSIS_START_DATE'] }} ~ {{ config['ANALYSIS_END_DATE'] }} · 日用电量 kWh</p>
+  <p class="login-foot login-foot--link">还没有企业账号？<a href="{{ url_for('auth.register') }}">注册账号</a></p>
 </section>
 {% endblock %}

@@ -121,7 +121,7 @@ const Ledger = (() => {
       try {
         const data = await getJson('/api/profile?user_id=' + encodeURIComponent(userId));
         label.textContent = data.alias
-          ? data.alias + ' (' + data.user_id + ')'
+          ? data.alias + '（user_id ' + data.user_id + '）'
           : 'user_id ' + userId;
       } catch (err) {
         label.textContent = 'user_id ' + userId;

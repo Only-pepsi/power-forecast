@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
   <h1>预测归因</h1>
-  <p class="page-desc">SHAP TreeExplainer · 仅时间、滞后与滚动特征</p>
+  <p class="page-desc">SHAP 归因 · 各特征对预测值的贡献</p>
 </div>
 
 <div id="error" class="alert alert-error" role="alert" hidden></div>
@@ -22,7 +22,7 @@
     <span class="stat-value" id="prediction">—</span>
   </div>
   <div class="stat-card">
-    <span class="stat-label">基准值（企业基线已并入）</span>
+    <span class="stat-label">基准值（含企业基线）</span>
     <span class="stat-value" id="base-value">—</span>
   </div>
 </section>
@@ -36,14 +36,14 @@
         <input id="user-id" type="number" min="1" step="1" value="{{ scope_user_id or 1 }}" {% if is_enterprise %}readonly title="已锁定为本企业"{% endif %} required>
       </div>
       <div class="field">
-        <label for="base-date">基准日期（留空为最新）</label>
-        <input id="base-date" type="date">
+        <label for="base-date">基准日期</label>
+        <input id="base-date" type="date" value="{{ config['ANALYSIS_END_DATE'] }}">
       </div>
       <button class="btn btn-primary" type="submit">解释</button>
     </form>
   </div>
   <div id="chart" class="chart chart--short"></div>
-  <p class="panel-foot">仅展示时间 / 滞后 / 滚动特征；user_id 作为企业基线已并入基准值，不单列。正值推高预测，负值压低预测。</p>
+  <p class="panel-foot">正值推高预测，负值压低预测。</p>
 </section>
 
 <div class="table-block">
